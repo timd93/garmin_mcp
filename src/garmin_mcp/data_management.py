@@ -3,6 +3,7 @@ Data management functions for Garmin Connect MCP Server
 """
 import datetime
 from typing import Any, Dict, List, Optional, Union
+import json
 
 # The garmin_client will be set by the main file
 garmin_client = None
@@ -12,6 +13,17 @@ def configure(client):
     """Configure the module with the Garmin client instance"""
     global garmin_client
     garmin_client = client
+
+
+
+def _to_json_str(data):
+    """Convert data to JSON string if it's not already a string"""
+    if isinstance(data, str):
+        return data
+    try:
+        return json.dumps(data, indent=2, default=str)
+    except (TypeError, ValueError):
+        return str(data)
 
 
 def register_tools(app):
@@ -66,7 +78,7 @@ def register_tools(app):
                 visceral_fat_rating=visceral_fat_rating,
                 bmi=bmi
             )
-            return result
+            return _to_json_str(result)
         except Exception as e:
             return f"Error adding body composition data: {str(e)}"
     
@@ -89,7 +101,7 @@ def register_tools(app):
             result = garmin_client.set_blood_pressure(
                 systolic, diastolic, pulse, notes=notes
             )
-            return result
+            return _to_json_str(result)
         except Exception as e:
             return f"Error setting blood pressure values: {str(e)}"
     
@@ -112,7 +124,7 @@ def register_tools(app):
                 cdate=cdate,
                 timestamp=timestamp
             )
-            return result
+            return _to_json_str(result)
         except Exception as e:
             return f"Error adding hydration data: {str(e)}"
 
