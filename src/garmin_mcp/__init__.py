@@ -746,7 +746,7 @@ def main():
                                 return e.value
                         else:
                             return func(*a, **kw)
-                    return await asyncio.to_thread(run_write_sync)
+                    return _to_json_str(await asyncio.to_thread(run_write_sync))
 
                 # Generate cache key
                 cache_key = get_cache_key(func_name, a, kw)
@@ -756,7 +756,7 @@ def main():
                     cached_val = read_from_disk_cache(cache_key)
                     if cached_val is not None and not (isinstance(cached_val, str) and cached_val.startswith("Error ")):
                         print(f"[CACHE] Disk cache HIT for '{func_name}' with kwargs={kw} (key: {cache_key})", file=sys.stderr, flush=True)
-                        return cached_val
+                        return _to_json_str(cached_val)
 
                 # 3. Check Memory/Temporary Disk Cache (for recent/dynamic data)
                 else:
@@ -765,7 +765,7 @@ def main():
                         ts, val = _mem_cache[cache_key]
                         if now - ts < _MEM_CACHE_TTL and not (isinstance(val, str) and val.startswith("Error ")):
                             print(f"[CACHE] Memory cache HIT for '{func_name}' with kwargs={kw} (key: {cache_key})", file=sys.stderr, flush=True)
-                            return val
+                            return _to_json_str(val)
 
                     # Check disk cache with a 4-hour TTL for recent/dynamic queries.
                     # Empty entries are cleaned and treated as misses.
@@ -773,7 +773,7 @@ def main():
                     if cached_val is not None and not (isinstance(cached_val, str) and cached_val.startswith("Error ")):
                         print(f"[CACHE] Recent disk cache HIT for '{func_name}' with kwargs={kw} (key: {cache_key})", file=sys.stderr, flush=True)
                         _mem_cache[cache_key] = (now, cached_val)
-                        return cached_val
+                        return _to_json_str(cached_val)
 
                 # 4. Cache Miss: Execute tool in thread executor
                 print(f"[CACHE] Cache MISS for '{func_name}' with kwargs={kw} (key: {cache_key}). Querying Garmin API in background thread...", file=sys.stderr, flush=True)
@@ -788,6 +788,12 @@ def main():
                         return func(*a, **kw)
 
                 result = await asyncio.to_thread(run_tool_sync)
+                # Coerce to the declared str return type at the cache boundary so
+                # the @app.tool() `-> str` contract holds regardless of what the
+                # tool (or a stale on-disk cache entry) produced. Keeps future
+                # cache writes as strings and lets is_empty_result / "Error "
+                # checks below operate on the JSON-encoded form.
+                result = _to_json_str(result)
 
                 # Print a truncated preview of the Garmin API query result to stderr
                 result_str = str(result)
